@@ -1,0 +1,1770 @@
+```html
+<!DOCTYPE html>
+<html lang="tr" class="scroll-smooth">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AURELIA Gastronomy — Dijital QR Menü & Yönetim Paneli</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Google Fonts: Playfair Display (Lüks Başlıklar) & Plus Jakarta Sans (Modern Gövde) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,500&family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    
+    <!-- QRCode.js Kütüphanesi (Canlı QR Üretimi İçin) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        serif: ['"Playfair Display"', 'serif'],
+                        sans: ['"Plus Jakarta Sans"', 'sans-serif'],
+                    },
+                    colors: {
+                        obsidian: {
+                            950: '#09090B',
+                            900: '#111114',
+                            850: '#17171C',
+                            800: '#1E1E24',
+                            700: '#2A2A32',
+                        },
+                        gold: {
+                            300: '#F3D999',
+                            400: '#E5C16C',
+                            500: '#D4AF37',
+                            600: '#B59024',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        body {
+            background-color: #09090B;
+            color: #F4F4F5;
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        /* Yatay kaydırma çubuğunu gizle ama kaydırmayı koru */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+
+        /* Zarif cam efekti */
+        .glass-panel {
+            background: rgba(23, 23, 28, 0.78);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+        }
+
+        .glass-gold {
+            background: linear-gradient(145deg, rgba(212, 175, 55, 0.14) 0%, rgba(23, 23, 28, 0.85) 100%);
+            border: 1px solid rgba(212, 175, 55, 0.28);
+        }
+
+        /* Kart animasyonları */
+        .dish-card {
+            transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.28s ease, box-shadow 0.28s ease;
+        }
+        .dish-card:hover {
+            transform: translateY(-3px);
+            border-color: rgba(212, 175, 55, 0.4);
+            box-shadow: 0 12px 30px -10px rgba(0, 0, 0, 0.7);
+        }
+
+        /* Modal geçiş animasyonu */
+        @keyframes modalFadeIn {
+            from { opacity: 0; transform: scale(0.96) translateY(10px); }
+            to { opacity: 1; transform: scale(1) translateY(0); }
+        }
+        .animate-modal {
+            animation: modalFadeIn 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col selection:bg-gold-500 selection:text-obsidian-950">
+
+    <!-- Bildirim (Toast) Kutusu -->
+    <div id="toast-container" class="fixed top-4 right-4 left-4 sm:left-auto sm:w-96 z-[100] pointer-events-none flex flex-col gap-2"></div>
+
+    <!-- =====================================================================
+         1. MÜŞTERİ QR MENÜ GÖRÜNÜMÜ (CUSTOMER VIEW)
+    ====================================================================== -->
+    <div id="customer-view" class="flex-1 flex flex-col max-w-5xl w-full mx-auto pb-24">
+        
+        <!-- Üst Bar: Marka, Masa Rozeti & Dil Seçici -->
+        <header class="sticky top-0 z-40 glass-panel border-b border-white/10 px-4 py-3.5">
+            <div class="flex items-center justify-between gap-2">
+                <!-- Restoran Kimliği -->
+                <div class="flex items-center gap-3 min-w-0">
+                    <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-gold-400 to-gold-600 flex items-center justify-center text-obsidian-950 font-serif font-bold text-xl shadow-lg shadow-gold-500/20 shrink-0">
+                        <span id="header-logo-letter">A</span>
+                    </div>
+                    <div class="min-w-0">
+                        <div class="flex items-center gap-2">
+                            <h1 id="header-restaurant-name" class="font-serif text-lg sm:text-xl font-bold tracking-wide text-white truncate">AURELIA</h1>
+                            <span id="table-badge" class="hidden px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider rounded-full bg-gold-500/20 text-gold-400 border border-gold-500/30">Masa 01</span>
+                        </div>
+                        <p id="header-restaurant-slogan" class="text-[11px] text-zinc-400 truncate">Modern Anadolu & Dünya Mutfağı</p>
+                    </div>
+                </div>
+
+                <!-- Sağ Kontroller: Dil Seçimi & Seçilenler Sepeti -->
+                <div class="flex items-center gap-2 shrink-0">
+                    <!-- Dil Seçici -->
+                    <div class="flex items-center bg-obsidian-950/90 p-1 rounded-xl border border-white/10">
+                        <button onclick="setLanguage('tr')" data-lang="tr" class="lang-btn px-2 py-1 text-xs font-semibold rounded-lg transition-all">TR</button>
+                        <button onclick="setLanguage('en')" data-lang="en" class="lang-btn px-2 py-1 text-xs font-semibold rounded-lg transition-all">EN</button>
+                        <button onclick="setLanguage('de')" data-lang="de" class="lang-btn px-2 py-1 text-xs font-semibold rounded-lg transition-all">DE</button>
+                        <button onclick="setLanguage('ar')" data-lang="ar" class="lang-btn px-2 py-1 text-xs font-semibold rounded-lg transition-all">AR</button>
+                    </div>
+
+                    <!-- Yönetici Giriş Butonu (Zarif Kilit) -->
+                    <button onclick="openAdminGate()" title="Yönetim Paneli" class="p-2.5 rounded-xl bg-obsidian-800 hover:bg-obsidian-700 text-zinc-300 hover:text-gold-400 border border-white/10 transition-colors">
+                        <i data-lucide="lock" class="w-4 h-4"></i>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Arama Çubuğu ve Hızlı Filtre -->
+            <div class="mt-3 relative">
+                <i data-lucide="search" class="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+                <input type="text" id="menu-search" oninput="renderMenuGrid()" placeholder="Yemek, malzeme veya lezzet ara..." 
+                    class="w-full bg-obsidian-950/80 border border-white/10 focus:border-gold-500/60 rounded-xl pl-10 pr-9 py-2.5 text-sm text-white placeholder-zinc-500 outline-none transition-colors">
+                <button id="clear-search-btn" onclick="clearSearch()" class="hidden absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-white">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+            </div>
+
+            <!-- Kategori Sekmeleri (Yatay Kaydırılabilir) -->
+            <div id="category-tabs" class="flex items-center gap-2 overflow-x-auto no-scrollbar pt-3 pb-0.5">
+                <!-- JS ile doldurulacak -->
+            </div>
+        </header>
+
+        <!-- Öne Çıkan Banner / Karşılama Kartı -->
+        <section class="px-4 pt-4">
+            <div class="glass-gold rounded-2xl p-4 sm:p-5 flex items-center justify-between gap-4 relative overflow-hidden">
+                <div class="relative z-10">
+                    <span id="welcome-tag" class="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-widest text-gold-400 mb-1">
+                        <i data-lucide="sparkles" class="w-3.5 h-3.5"></i> Şefin Özel Seçkisi
+                    </span>
+                    <h2 id="welcome-title" class="font-serif text-lg sm:text-2xl font-semibold text-white leading-snug">
+                        Her Tabakta Zarafet ve Taze Lezzet
+                    </h2>
+                    <p id="welcome-subtitle" class="text-xs sm:text-sm text-zinc-300 mt-1 max-w-lg">
+                        İçindekileri görmek için ürünlere dokunun, beğendiklerinizi masa listenize ekleyin.
+                    </p>
+                </div>
+                <div class="hidden sm:flex w-16 h-16 rounded-2xl bg-gold-500/15 border border-gold-500/30 items-center justify-center text-gold-400 shrink-0">
+                    <i data-lucide="utensils-crossed" class="w-8 h-8"></i>
+                </div>
+            </div>
+        </section>
+
+        <!-- İKİLİ (2 SÜTUNLU) YEMEK GRİDİ -->
+        <main class="px-4 pt-5 flex-1">
+            <div class="flex items-center justify-between mb-3.5">
+                <h3 id="current-category-title" class="font-serif text-lg sm:text-xl font-semibold text-white">Tüm Lezzetler</h3>
+                <span id="dish-count-label" class="text-xs text-zinc-400">0 ürün</span>
+            </div>
+
+            <!-- Mobil ve Masaüstünde İkili (grid-cols-2) Şık Izgara -->
+            <div id="menu-grid" class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4">
+                <!-- Yemek kartları JS ile buraya gelecek -->
+            </div>
+
+            <!-- Boş Sonuç Durumu -->
+            <div id="empty-menu-state" class="hidden py-16 text-center">
+                <div class="w-14 h-14 rounded-2xl bg-obsidian-800 border border-white/10 flex items-center justify-center mx-auto mb-3 text-zinc-500">
+                    <i data-lucide="search-x" class="w-7 h-7"></i>
+                </div>
+                <p id="empty-state-text" class="text-sm text-zinc-400">Aramanıza uygun lezzet bulunamadı.</p>
+            </div>
+        </main>
+
+        <!-- Alt Bilgi: İletişim, Konum, Instagram, Wi-Fi & Admin Erişimi -->
+        <footer class="mt-12 px-4 pt-8 pb-6 border-t border-white/10 bg-obsidian-900/60">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <!-- İletişim & Sosyal Medya Kartı -->
+                <div class="bg-obsidian-850/90 border border-white/10 rounded-2xl p-4 space-y-3">
+                    <div class="flex items-center justify-between">
+                        <span id="footer-contact-heading" class="text-xs font-semibold uppercase tracking-wider text-gold-400">İletişim & Ulaşım</span>
+                        <span id="footer-hours" class="text-[11px] text-zinc-400">09:00 - 00:00</span>
+                    </div>
+                    
+                    <div class="space-y-2.5 text-sm">
+                        <a id="footer-phone-link" href="tel:+905550000000" class="flex items-center gap-3 text-zinc-200 hover:text-gold-400 transition-colors">
+                            <span class="w-8 h-8 rounded-xl bg-obsidian-800 flex items-center justify-center text-gold-400 shrink-0">
+                                <i data-lucide="phone" class="w-4 h-4"></i>
+                            </span>
+                            <span id="footer-phone-text">+90 (555) 123 45 67</span>
+                        </a>
+
+                        <a id="footer-instagram-link" href="https://instagram.com" target="_blank" rel="noopener noreferrer" class="flex items-center gap-3 text-zinc-200 hover:text-gold-400 transition-colors">
+                            <span class="w-8 h-8 rounded-xl bg-obsidian-800 flex items-center justify-center text-gold-400 shrink-0">
+                                <i data-lucide="instagram" class="w-4 h-4"></i>
+                            </span>
+                            <span id="footer-instagram-text">@aurelia.gastronomy</span>
+                        </a>
+
+                        <a id="footer-map-link" href="https://maps.google.com" target="_blank" rel="noopener noreferrer" class="flex items-start gap-3 text-zinc-200 hover:text-gold-400 transition-colors">
+                            <span class="w-8 h-8 rounded-xl bg-obsidian-800 flex items-center justify-center text-gold-400 shrink-0 mt-0.5">
+                                <i data-lucide="map-pin" class="w-4 h-4"></i>
+                            </span>
+                            <span id="footer-address-text" class="text-xs leading-relaxed text-zinc-300">Bağdat Caddesi No: 142, Kadıköy / İstanbul</span>
+                        </a>
+                    </div>
+                </div>
+
+                <!-- Wi-Fi & Hızlı İşlemler -->
+                <div class="bg-obsidian-850/90 border border-white/10 rounded-2xl p-4 flex flex-col justify-between gap-4">
+                    <div>
+                        <span class="text-xs font-semibold uppercase tracking-wider text-gold-400">Misafir Wi-Fi Ağı</span>
+                        <div class="mt-2.5 flex items-center justify-between bg-obsidian-950 border border-white/10 rounded-xl px-3.5 py-2.5">
+                            <div class="flex items-center gap-2.5 min-w-0">
+                                <i data-lucide="wifi" class="w-4 h-4 text-gold-400 shrink-0"></i>
+                                <span id="footer-wifi-pass" class="text-sm font-mono text-white truncate">AureliaGuest2026</span>
+                            </div>
+                            <button onclick="copyWifiPassword()" class="px-2.5 py-1 rounded-lg bg-gold-500/20 hover:bg-gold-500/30 text-gold-400 text-xs font-medium transition-colors shrink-0">
+                                Kopyala
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="flex items-center justify-between pt-2 border-t border-white/5 text-xs text-zinc-500">
+                        <span>© 2026 <span id="footer-brand-copy">AURELIA</span></span>
+                        <button onclick="openAdminGate()" class="inline-flex items-center gap-1.5 text-zinc-400 hover:text-gold-400 transition-colors">
+                            <i data-lucide="shield-check" class="w-3.5 h-3.5"></i>
+                            <span id="footer-admin-btn-text">Yönetim Paneli</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </footer>
+    </div>
+
+    <!-- Yüzen Seçilenler / Masa Notu Çubuğu -->
+    <div id="tray-floating-bar" class="hidden fixed bottom-4 left-4 right-4 max-w-md mx-auto z-40">
+        <button onclick="openTrayModal()" class="w-full glass-gold shadow-2xl shadow-black/80 rounded-2xl px-4 py-3.5 flex items-center justify-between text-left transition-transform active:scale-[0.99]">
+            <div class="flex items-center gap-3">
+                <div class="w-9 h-9 rounded-xl bg-gold-500 text-obsidian-950 font-bold flex items-center justify-center text-sm" id="tray-count-badge">0</div>
+                <div>
+                    <p id="tray-bar-title" class="text-sm font-semibold text-white">Seçilen Lezzetler</p>
+                    <p id="tray-bar-sub" class="text-[11px] text-zinc-300">Garsona göstermek için dokunun</p>
+                </div>
+            </div>
+            <div class="flex items-center gap-2">
+                <span id="tray-total-price" class="font-serif font-bold text-base text-gold-400">0 ₺</span>
+                <i data-lucide="chevron-up" class="w-5 h-5 text-gold-400"></i>
+            </div>
+        </button>
+    </div>
+
+    <!-- =====================================================================
+         2. YEMEK DETAY MODALI (İÇİNDE NELER VAR & KALORİ & SEÇİME EKLE)
+    ====================================================================== -->
+    <div id="dish-detail-modal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+        <div class="bg-obsidian-900 border border-white/15 w-full max-w-lg rounded-t-3xl sm:rounded-3xl overflow-hidden shadow-2xl animate-modal max-h-[92vh] flex flex-col">
+            <!-- Görsel Alanı -->
+            <div class="relative h-60 sm:h-68 bg-obsidian-800 shrink-0">
+                <img id="modal-dish-img" src="" alt="" class="w-full h-full object-cover" onerror="handleImageFallback(this)">
+                <div class="absolute inset-0 bg-gradient-to-t from-obsidian-900 via-obsidian-900/20 to-transparent"></div>
+                
+                <button onclick="closeDishModal()" class="absolute top-4 right-4 w-10 h-10 rounded-full bg-black/60 backdrop-blur-md text-white flex items-center justify-center border border-white/15 hover:bg-black/80 transition-colors">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+
+                <div id="modal-dish-badges" class="absolute top-4 left-4 flex flex-wrap gap-1.5"></div>
+
+                <div class="absolute bottom-3 left-5 right-5 flex items-end justify-between gap-3">
+                    <h3 id="modal-dish-name" class="font-serif text-2xl font-bold text-white leading-tight"></h3>
+                    <span id="modal-dish-price" class="font-serif text-2xl font-bold text-gold-400 shrink-0"></span>
+                </div>
+            </div>
+
+            <!-- İçerik ve İçindekiler -->
+            <div class="p-5 overflow-y-auto space-y-4">
+                <div>
+                    <h4 id="modal-ingredients-label" class="text-xs font-semibold uppercase tracking-wider text-gold-400 mb-1.5 flex items-center gap-1.5">
+                        <i data-lucide="chef-hat" class="w-3.5 h-3.5"></i> İçinde Neler Var?
+                    </h4>
+                    <p id="modal-dish-ingredients" class="text-sm text-zinc-200 leading-relaxed bg-obsidian-850 border border-white/5 rounded-2xl p-3.5"></p>
+                </div>
+
+                <!-- Ekstra Bilgiler (Hazırlanma Süresi / Kalori / Alerjen) -->
+                <div class="grid grid-cols-3 gap-2.5 text-center">
+                    <div class="bg-obsidian-850 border border-white/5 rounded-xl p-2.5">
+                        <span class="block text-[10px] uppercase tracking-wider text-zinc-400" id="modal-prep-label">Hazırlanma</span>
+                        <span id="modal-dish-prep" class="text-xs font-semibold text-white mt-0.5 block">15-20 dk</span>
+                    </div>
+                    <div class="bg-obsidian-850 border border-white/5 rounded-xl p-2.5">
+                        <span class="block text-[10px] uppercase tracking-wider text-zinc-400" id="modal-cal-label">Enerji</span>
+                        <span id="modal-dish-cal" class="text-xs font-semibold text-white mt-0.5 block">420 kcal</span>
+                    </div>
+                    <div class="bg-obsidian-850 border border-white/5 rounded-xl p-2.5">
+                        <span class="block text-[10px] uppercase tracking-wider text-zinc-400" id="modal-cat-label">Kategori</span>
+                        <span id="modal-dish-cat" class="text-xs font-semibold text-gold-400 mt-0.5 block truncate">Ana Yemek</span>
+                    </div>
+                </div>
+
+                <!-- Masa Listesine Ekle Butonu -->
+                <button id="modal-add-tray-btn" onclick="addCurrentModalDishToTray()" class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-gold-500 to-gold-400 hover:from-gold-400 hover:to-gold-300 text-obsidian-950 font-bold text-sm flex items-center justify-center gap-2 shadow-lg shadow-gold-500/20 transition-all active:scale-[0.98]">
+                    <i data-lucide="plus-circle" class="w-4 h-4"></i>
+                    <span id="modal-add-btn-text">Seçilenlere Ekle</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- =====================================================================
+         3. SEÇİLENLER / MASA NOTU MODALI (GARSONA GÖSTERME LİSTESİ)
+    ====================================================================== -->
+    <div id="tray-modal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+        <div class="bg-obsidian-900 border border-white/15 w-full max-w-md rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl animate-modal max-h-[85vh] flex flex-col">
+            <div class="flex items-center justify-between pb-3 border-b border-white/10">
+                <div>
+                    <h3 id="tray-modal-title" class="font-serif text-xl font-bold text-white">Seçilen Lezzetler</h3>
+                    <p id="tray-modal-desc" class="text-xs text-zinc-400">Sipariş verirken bu ekranı garsona gösterebilirsiniz.</p>
+                </div>
+                <button onclick="closeTrayModal()" class="w-9 h-9 rounded-full bg-obsidian-800 text-zinc-300 flex items-center justify-center">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+            </div>
+
+            <div id="tray-items-list" class="py-4 overflow-y-auto space-y-2.5 flex-1">
+                <!-- Seçilen öğeler -->
+            </div>
+
+            <div class="pt-3 border-t border-white/10 space-y-3">
+                <div class="flex items-center justify-between text-base font-bold">
+                    <span class="text-zinc-300" id="tray-estimated-label">Tahmini Tutar</span>
+                    <span id="tray-modal-total" class="font-serif text-xl text-gold-400">0 ₺</span>
+                </div>
+                <div class="grid grid-cols-2 gap-2.5">
+                    <button onclick="clearTray()" class="py-3 rounded-xl bg-obsidian-800 hover:bg-obsidian-700 text-zinc-300 text-xs font-semibold transition-colors">
+                        Listeyi Temizle
+                    </button>
+                    <button onclick="closeTrayModal()" class="py-3 rounded-xl bg-gold-500 text-obsidian-950 text-xs font-bold transition-colors">
+                        Tamam
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- =====================================================================
+         4. YÖNETİCİ ŞİFRE GİRİŞ MODALI (ADMIN LOGIN)
+    ====================================================================== -->
+    <div id="admin-login-modal" class="hidden fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4">
+        <div class="bg-obsidian-900 border border-white/15 w-full max-w-sm rounded-3xl p-6 shadow-2xl animate-modal">
+            <div class="w-12 h-12 rounded-2xl bg-gold-500/15 border border-gold-500/30 text-gold-400 flex items-center justify-center mx-auto mb-4">
+                <i data-lucide="key-round" class="w-6 h-6"></i>
+            </div>
+            <h3 class="font-serif text-xl font-bold text-center text-white">Yönetim Paneli Girişi</h3>
+            <p class="text-xs text-zinc-400 text-center mt-1">Menü, fiyat ve işletme ayarlarını düzenlemek için şifrenizi girin.</p>
+
+            <form onsubmit="handleAdminLogin(event)" class="mt-5 space-y-4">
+                <div>
+                    <input type="password" id="admin-password-input" placeholder="Yönetici Şifresi" required
+                        class="w-full bg-obsidian-950 border border-white/15 focus:border-gold-500 rounded-xl px-4 py-3 text-center text-white tracking-widest outline-none transition-colors">
+                    <p class="text-[11px] text-zinc-500 text-center mt-2">
+                        Varsayılan Demo Şifre: <span class="text-gold-400 font-mono font-semibold" id="password-hint-display">1234</span>
+                    </p>
+                </div>
+
+                <div class="grid grid-cols-2 gap-2.5">
+                    <button type="button" onclick="closeAdminLogin()" class="py-3 rounded-xl bg-obsidian-800 hover:bg-obsidian-700 text-zinc-300 text-xs font-semibold">
+                        İptal
+                    </button>
+                    <button type="submit" class="py-3 rounded-xl bg-gold-500 hover:bg-gold-400 text-obsidian-950 text-xs font-bold shadow-lg shadow-gold-500/20">
+                        Giriş Yap
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- =====================================================================
+         5. YÖNETİM PANELİ (ADMIN DASHBOARD VIEW)
+    ====================================================================== -->
+    <div id="admin-view" class="hidden flex-1 flex flex-col max-w-5xl w-full mx-auto pb-16">
+        <!-- Admin Üst Başlık -->
+        <header class="sticky top-0 z-40 glass-panel border-b border-white/10 px-4 py-3.5">
+            <div class="flex items-center justify-between gap-3">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-xl bg-gold-500/20 border border-gold-500/40 text-gold-400 flex items-center justify-center">
+                        <i data-lucide="sliders-horizontal" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <h2 class="font-serif text-lg font-bold text-white">Restoran Yönetim Paneli</h2>
+                        <p class="text-[11px] text-zinc-400">Canlı Menü, İşletme Bilgileri & Güvenlik</p>
+                    </div>
+                </div>
+
+                <button onclick="exitAdminPanel()" class="px-3.5 py-2 rounded-xl bg-obsidian-800 hover:bg-obsidian-700 text-gold-400 border border-gold-500/30 text-xs font-semibold flex items-center gap-1.5 transition-colors">
+                    <i data-lucide="eye" class="w-4 h-4"></i>
+                    <span>Menüye Dön</span>
+                </button>
+            </div>
+
+            <!-- Admin Sekmeleri -->
+            <div class="flex items-center gap-2 overflow-x-auto no-scrollbar pt-3">
+                <button onclick="switchAdminTab('dishes')" data-admin-tab="dishes" class="admin-tab-btn px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-all shrink-0">
+                    <i data-lucide="utensils" class="w-3.5 h-3.5"></i> Yemekler & Fiyatlar
+                </button>
+                <button onclick="switchAdminTab('categories')" data-admin-tab="categories" class="admin-tab-btn px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-all shrink-0">
+                    <i data-lucide="layers" class="w-3.5 h-3.5"></i> Kategoriler
+                </button>
+                <button onclick="switchAdminTab('settings')" data-admin-tab="settings" class="admin-tab-btn px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-all shrink-0">
+                    <i data-lucide="store" class="w-3.5 h-3.5"></i> İşletme & Şifre
+                </button>
+                <button onclick="switchAdminTab('qrcode')" data-admin-tab="qrcode" class="admin-tab-btn px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-all shrink-0">
+                    <i data-lucide="qr-code" class="w-3.5 h-3.5"></i> Masa QR Oluştur
+                </button>
+            </div>
+        </header>
+
+        <!-- SEKME 1: YEMEKLER & YENİ YEMEK EKLEME -->
+        <section id="admin-tab-dishes" class="p-4 space-y-5">
+            <!-- Üst Aksiyon Çubuğu -->
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-obsidian-900 border border-white/10 rounded-2xl p-4">
+                <div>
+                    <h3 class="font-semibold text-white text-sm">Menüdeki Ürünler (<span id="admin-dish-total">0</span>)</h3>
+                    <p class="text-xs text-zinc-400">Yeni yemek ekleyebilir, resim yükleyebilir veya mevcut fiyatları güncelleyebilirsiniz.</p>
+                </div>
+                <button onclick="openDishEditorModal()" class="px-4 py-2.5 rounded-xl bg-gold-500 hover:bg-gold-400 text-obsidian-950 font-bold text-xs flex items-center justify-center gap-2 shadow-lg shadow-gold-500/20 transition-all shrink-0">
+                    <i data-lucide="plus" class="w-4 h-4"></i>
+                    <span>Yeni Yemek Ekle</span>
+                </button>
+            </div>
+
+            <!-- Admin Yemek Listesi -->
+            <div id="admin-dishes-list" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <!-- JS ile doldurulacak -->
+            </div>
+        </section>
+
+        <!-- SEKME 2: KATEGORİ YÖNETİMİ -->
+        <section id="admin-tab-categories" class="hidden p-4 space-y-5">
+            <div class="bg-obsidian-900 border border-white/10 rounded-2xl p-4 sm:p-5 space-y-4">
+                <h3 class="font-serif text-lg font-bold text-white">Yeni Kategori Ekle</h3>
+                <form onsubmit="handleAddCategory(event)" class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <input type="text" id="new-cat-tr" placeholder="Kategori Adı (Türkçe) - Örn: Kahvaltılar" required
+                        class="bg-obsidian-950 border border-white/15 focus:border-gold-500 rounded-xl px-3.5 py-2.5 text-sm text-white outline-none">
+                    <input type="text" id="new-cat-en" placeholder="Category Name (English) - Örn: Breakfast" required
+                        class="bg-obsidian-950 border border-white/15 focus:border-gold-500 rounded-xl px-3.5 py-2.5 text-sm text-white outline-none">
+                    <button type="submit" class="py-2.5 px-4 rounded-xl bg-gold-500 hover:bg-gold-400 text-obsidian-950 font-bold text-sm transition-colors">
+                        Kategori Ekle
+                    </button>
+                </form>
+            </div>
+
+            <div class="bg-obsidian-900 border border-white/10 rounded-2xl p-4 sm:p-5">
+                <h3 class="font-semibold text-sm text-white mb-3">Mevcut Kategoriler</h3>
+                <div id="admin-categories-list" class="space-y-2">
+                    <!-- JS ile doldurulacak -->
+                </div>
+            </div>
+        </section>
+
+        <!-- SEKME 3: İŞLETME BİLGİLERİ, SOSYAL MEDYA & ŞİFRE DEĞİŞTİRME -->
+        <section id="admin-tab-settings" class="hidden p-4 space-y-5">
+            <!-- İşletme & İletişim Formu -->
+            <form onsubmit="handleSaveSettings(event)" class="bg-obsidian-900 border border-white/10 rounded-2xl p-4 sm:p-6 space-y-4">
+                <div class="flex items-center gap-2 border-b border-white/10 pb-3">
+                    <i data-lucide="building-2" class="w-5 h-5 text-gold-400"></i>
+                    <h3 class="font-serif text-lg font-bold text-white">İşletme, Konum & İletişim Ayarları</h3>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs text-zinc-400 mb-1.5">Restoran / Kafe Adı</label>
+                        <input type="text" id="set-name" required class="w-full bg-obsidian-950 border border-white/15 focus:border-gold-500 rounded-xl px-3.5 py-2.5 text-sm text-white outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-xs text-zinc-400 mb-1.5">Slogan / Alt Başlık</label>
+                        <input type="text" id="set-slogan" required class="w-full bg-obsidian-950 border border-white/15 focus:border-gold-500 rounded-xl px-3.5 py-2.5 text-sm text-white outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-xs text-zinc-400 mb-1.5">Telefon Numarası</label>
+                        <input type="text" id="set-phone" placeholder="+90 555 000 00 00" required class="w-full bg-obsidian-950 border border-white/15 focus:border-gold-500 rounded-xl px-3.5 py-2.5 text-sm text-white outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-xs text-zinc-400 mb-1.5">Instagram Kullanıcı Adı</label>
+                        <input type="text" id="set-instagram" placeholder="@restoranadi" required class="w-full bg-obsidian-950 border border-white/15 focus:border-gold-500 rounded-xl px-3.5 py-2.5 text-sm text-white outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-xs text-zinc-400 mb-1.5">Çalışma Saatleri</label>
+                        <input type="text" id="set-hours" placeholder="09:00 - 00:00" class="w-full bg-obsidian-950 border border-white/15 focus:border-gold-500 rounded-xl px-3.5 py-2.5 text-sm text-white outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-xs text-zinc-400 mb-1.5">Misafir Wi-Fi Şifresi</label>
+                        <input type="text" id="set-wifi" placeholder="WifiSifresi123" class="w-full bg-obsidian-950 border border-white/15 focus:border-gold-500 rounded-xl px-3.5 py-2.5 text-sm text-white outline-none">
+                    </div>
+                    <div class="sm:col-span-2">
+                        <label class="block text-xs text-zinc-400 mb-1.5">Açık Adres (Yer / Konum)</label>
+                        <input type="text" id="set-address" required class="w-full bg-obsidian-950 border border-white/15 focus:border-gold-500 rounded-xl px-3.5 py-2.5 text-sm text-white outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-xs text-zinc-400 mb-1.5">Google Haritalar Linki (Opsiyonel)</label>
+                        <input type="url" id="set-map-url" placeholder="https://maps.google.com/..." class="w-full bg-obsidian-950 border border-white/15 focus:border-gold-500 rounded-xl px-3.5 py-2.5 text-sm text-white outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-xs text-zinc-400 mb-1.5">Para Birimi Simgesi</label>
+                        <select id="set-currency" class="w-full bg-obsidian-950 border border-white/15 focus:border-gold-500 rounded-xl px-3.5 py-2.5 text-sm text-white outline-none">
+                            <option value="₺">₺ (Türk Lirası)</option>
+                            <option value="$">$ (USD)</option>
+                            <option value="€">€ (EUR)</option>
+                            <option value="£">£ (GBP)</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="pt-2 flex justify-end">
+                    <button type="submit" class="px-6 py-3 rounded-xl bg-gold-500 hover:bg-gold-400 text-obsidian-950 font-bold text-xs shadow-lg shadow-gold-500/20 transition-all">
+                        İşletme Bilgilerini Kaydet
+                    </button>
+                </div>
+            </form>
+
+            <!-- Yönetici Şifresi Değiştirme Kartı -->
+            <form onsubmit="handleChangePassword(event)" class="bg-obsidian-900 border border-white/10 rounded-2xl p-4 sm:p-6 space-y-4">
+                <div class="flex items-center gap-2 border-b border-white/10 pb-3">
+                    <i data-lucide="shield-alert" class="w-5 h-5 text-gold-400"></i>
+                    <h3 class="font-serif text-lg font-bold text-white">Yönetim Paneli Şifresini Değiştir</h3>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs text-zinc-400 mb-1.5">Yeni Şifre</label>
+                        <input type="password" id="new-admin-pass" placeholder="En az 4 karakter" minlength="4" required
+                            class="w-full bg-obsidian-950 border border-white/15 focus:border-gold-500 rounded-xl px-3.5 py-2.5 text-sm text-white outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-xs text-zinc-400 mb-1.5">Yeni Şifre (Tekrar)</label>
+                        <input type="password" id="confirm-admin-pass" placeholder="Yeni şifreyi doğrulayın" minlength="4" required
+                            class="w-full bg-obsidian-950 border border-white/15 focus:border-gold-500 rounded-xl px-3.5 py-2.5 text-sm text-white outline-none">
+                    </div>
+                </div>
+
+                <div class="pt-1 flex items-center justify-between gap-3">
+                    <button type="button" onclick="resetToDefaults()" class="text-xs text-rose-400 hover:text-rose-300 underline">
+                        Tüm Verileri Varsayılana Sıfırla
+                    </button>
+                    <button type="submit" class="px-5 py-2.5 rounded-xl bg-obsidian-800 hover:bg-obsidian-700 border border-gold-500/40 text-gold-400 font-bold text-xs transition-colors">
+                        Şifreyi Güncelle
+                    </button>
+                </div>
+            </form>
+        </section>
+
+        <!-- SEKME 4: CANLI QR KOD OLUŞTURUCU -->
+        <section id="admin-tab-qrcode" class="hidden p-4">
+            <div class="bg-obsidian-900 border border-white/10 rounded-2xl p-6 max-w-md mx-auto text-center space-y-5">
+                <div>
+                    <h3 class="font-serif text-xl font-bold text-white">Masa Özel QR Kod Oluşturucu</h3>
+                    <p class="text-xs text-zinc-400 mt-1">Masalara yerleştirmek için masa numarası belirleyip QR kodunuzu indirin.</p>
+                </div>
+
+                <div class="text-left">
+                    <label class="block text-xs text-zinc-400 mb-1.5">Masa Numarası / Adı</label>
+                    <input type="text" id="qr-table-input" value="Masa 01" oninput="generateQRCode()"
+                        class="w-full bg-obsidian-950 border border-white/15 focus:border-gold-500 rounded-xl px-3.5 py-2.5 text-sm text-white outline-none">
+                </div>
+
+                <!-- QR Kod Kutusu -->
+                <div class="bg-white p-5 rounded-2xl inline-flex flex-col items-center justify-center shadow-xl">
+                    <div id="qrcode-canvas"></div>
+                    <span id="qr-card-label" class="mt-3 text-obsidian-950 font-serif font-bold text-sm tracking-wide">AURELIA — Masa 01</span>
+                </div>
+
+                <button onclick="downloadQRCode()" class="w-full py-3 rounded-xl bg-gold-500 hover:bg-gold-400 text-obsidian-950 font-bold text-xs flex items-center justify-center gap-2 transition-colors">
+                    <i data-lucide="download" class="w-4 h-4"></i>
+                    <span>QR Kodu PNG Olarak İndir</span>
+                </button>
+            </div>
+        </section>
+    </div>
+
+    <!-- =====================================================================
+         6. YEMEK EKLEME / DÜZENLEME MODALI (RESİM YÜKLEME & FİYAT & İÇERİK)
+    ====================================================================== -->
+    <div id="dish-editor-modal" class="hidden fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+        <div class="bg-obsidian-900 border border-white/15 w-full max-w-lg rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl animate-modal max-h-[92vh] flex flex-col">
+            <div class="flex items-center justify-between pb-3 border-b border-white/10">
+                <h3 id="editor-modal-title" class="font-serif text-xl font-bold text-white">Yeni Yemek Ekle</h3>
+                <button onclick="closeDishEditorModal()" class="w-9 h-9 rounded-full bg-obsidian-800 text-zinc-300 flex items-center justify-center">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+            </div>
+
+            <form id="dish-editor-form" onsubmit="handleSaveDish(event)" class="py-4 overflow-y-auto space-y-4 pr-1">
+                <input type="hidden" id="edit-dish-id">
+
+                <!-- Görsel Yükleme & Önizleme Alanı -->
+                <div>
+                    <label class="block text-xs text-zinc-400 mb-1.5">Yemek Fotoğrafı (Cihazdan Yükle veya Link Gir)</label>
+                    <div class="flex items-center gap-3.5 bg-obsidian-950 border border-white/10 rounded-2xl p-3">
+                        <img id="edit-dish-preview" src="https://images.unsplash.com/photo-1544025162-d76694265947?auto=format&fit=crop&w=600&q=80" 
+                             class="w-20 h-20 rounded-xl object-cover bg-obsidian-800 shrink-0 border border-white/10" onerror="handleImageFallback(this)">
+                        <div class="flex-1 space-y-2 min-w-0">
+                            <label class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-gold-500/20 hover:bg-gold-500/30 text-gold-400 text-xs font-semibold cursor-pointer transition-colors">
+                                <i data-lucide="upload" class="w-3.5 h-3.5"></i>
+                                <span>Galeriden Fotoğraf Seç</span>
+                                <input type="file" accept="image/*" onchange="handleFileUpload(event)" class="hidden">
+                            </label>
+                            <input type="text" id="edit-dish-img-url" oninput="updatePreviewFromUrl(this.value)" placeholder="veya görsel URL yapıştırın..."
+                                class="w-full bg-obsidian-900 border border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-zinc-300 outline-none">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Yemek Adı (TR & EN) -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs text-zinc-400 mb-1">Yemek Adı (Türkçe) *</label>
+                        <input type="text" id="edit-dish-name-tr" required placeholder="Örn: Trüflü Dana Bonfile"
+                            class="w-full bg-obsidian-950 border border-white/15 focus:border-gold-500 rounded-xl px-3.5 py-2.5 text-sm text-white outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-xs text-zinc-400 mb-1">Yemek Adı (İngilizce)</label>
+                        <input type="text" id="edit-dish-name-en" placeholder="Örn: Truffle Beef Tenderloin"
+                            class="w-full bg-obsidian-950 border border-white/15 focus:border-gold-500 rounded-xl px-3.5 py-2.5 text-sm text-white outline-none">
+                    </div>
+                </div>
+
+                <!-- Fiyat & Kategori -->
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs text-zinc-400 mb-1">Fiyat *</label>
+                        <input type="number" step="0.01" id="edit-dish-price" required placeholder="480"
+                            class="w-full bg-obsidian-950 border border-white/15 focus:border-gold-500 rounded-xl px-3.5 py-2.5 text-sm text-white outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-xs text-zinc-400 mb-1">Kategori *</label>
+                        <select id="edit-dish-category" required
+                            class="w-full bg-obsidian-950 border border-white/15 focus:border-gold-500 rounded-xl px-3.5 py-2.5 text-sm text-white outline-none">
+                        </select>
+                    </div>
+                </div>
+
+                <!-- İçinde Neler Var (TR & EN) -->
+                <div>
+                    <label class="block text-xs text-zinc-400 mb-1">İçinde Neler Var? (Türkçe Malzemeler) *</label>
+                    <textarea id="edit-dish-desc-tr" rows="2" required placeholder="Örn: 220gr dinlendirilmiş dana bonfile, trüf mantarlı patates püresi, kuşkonmaz, demi-glace sos..."
+                        class="w-full bg-obsidian-950 border border-white/15 focus:border-gold-500 rounded-xl px-3.5 py-2 text-sm text-white outline-none"></textarea>
+                </div>
+
+                <div>
+                    <label class="block text-xs text-zinc-400 mb-1">İçindekiler (İngilizce - Opsiyonel)</label>
+                    <textarea id="edit-dish-desc-en" rows="2" placeholder="Örn: 220g aged beef tenderloin, truffle mashed potatoes, asparagus, demi-glace sauce..."
+                        class="w-full bg-obsidian-950 border border-white/15 focus:border-gold-500 rounded-xl px-3.5 py-2 text-sm text-white outline-none"></textarea>
+                </div>
+
+                <!-- Hazırlanma Süresi, Kalori ve Etiket -->
+                <div class="grid grid-cols-3 gap-2.5">
+                    <div>
+                        <label class="block text-[11px] text-zinc-400 mb-1">Süre</label>
+                        <input type="text" id="edit-dish-prep" value="15-20 dk"
+                            class="w-full bg-obsidian-950 border border-white/15 rounded-xl px-3 py-2 text-xs text-white outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] text-zinc-400 mb-1">Kalori</label>
+                        <input type="text" id="edit-dish-cal" value="450 kcal"
+                            class="w-full bg-obsidian-950 border border-white/15 rounded-xl px-3 py-2 text-xs text-white outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] text-zinc-400 mb-1">Özel Etiket</label>
+                        <select id="edit-dish-badge" class="w-full bg-obsidian-950 border border-white/15 rounded-xl px-2.5 py-2 text-xs text-white outline-none">
+                            <option value="">Yok</option>
+                            <option value="chef">Şefin Önerisi</option>
+                            <option value="new">Yeni</option>
+                            <option value="spicy">Acılı</option>
+                            <option value="vegan">Vegan</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="pt-2 flex gap-2.5">
+                    <button type="button" onclick="closeDishEditorModal()" class="flex-1 py-3 rounded-xl bg-obsidian-800 text-zinc-300 text-xs font-semibold">
+                        İptal
+                    </button>
+                    <button type="submit" class="flex-1 py-3 rounded-xl bg-gold-500 hover:bg-gold-400 text-obsidian-950 text-xs font-bold shadow-lg shadow-gold-500/20">
+                        Kaydet ve Yayınla
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- =====================================================================
+         JAVASCRIPT UYGULAMA MANTIĞI
+    ====================================================================== -->
+    <script>
+        // --- 1. ÇOKLU DİL SÖZLÜĞÜ (TR, EN, DE, AR) ---
+        const UI_TRANSLATIONS = {
+            tr: {
+                dir: 'ltr',
+                searchPlaceholder: 'Yemek, malzeme veya lezzet ara...',
+                allCategory: 'Tümü',
+                welcomeTag: 'Şefin Özel Seçkisi',
+                welcomeTitle: 'Her Tabakta Zarafet ve Taze Lezzet',
+                welcomeSub: 'İçindekileri görmek için ürünlere dokunun, beğendiklerinizi masa listenize ekleyin.',
+                productsCount: 'ürün',
+                emptySearch: 'Aramanıza uygun lezzet bulunamadı.',
+                ingredientsLabel: 'İçinde Neler Var?',
+                prepLabel: 'Hazırlanma',
+                calLabel: 'Enerji',
+                catLabel: 'Kategori',
+                addToTray: 'Seçilenlere Ekle',
+                addedToast: 'Seçilenler listesine eklendi',
+                trayTitle: 'Seçilen Lezzetler',
+                traySub: 'Garsona göstermek için dokunun',
+                trayModalDesc: 'Sipariş verirken bu ekranı garsona gösterebilirsiniz.',
+                estimatedTotal: 'Tahmini Tutar',
+                contactHeading: 'İletişim & Ulaşım',
+                adminBtn: 'Yönetim Paneli',
+                badges: { chef: 'Şefin Önerisi', new: 'Yeni', spicy: 'Acılı', vegan: 'Vegan' }
+            },
+            en: {
+                dir: 'ltr',
+                searchPlaceholder: 'Search dishes, ingredients or flavors...',
+                allCategory: 'All',
+                welcomeTag: "Chef's Signature Selection",
+                welcomeTitle: 'Elegance & Freshness on Every Plate',
+                welcomeSub: 'Tap any dish to explore ingredients and add your favorites to your table list.',
+                productsCount: 'items',
+                emptySearch: 'No dishes matched your search.',
+                ingredientsLabel: 'Ingredients & Details',
+                prepLabel: 'Prep Time',
+                calLabel: 'Calories',
+                catLabel: 'Category',
+                addToTray: 'Add to Table List',
+                addedToast: 'Added to your table list',
+                trayTitle: 'Selected Dishes',
+                traySub: 'Tap to show your waiter',
+                trayModalDesc: 'Show this screen to your waiter when placing your order.',
+                estimatedTotal: 'Estimated Total',
+                contactHeading: 'Contact & Location',
+                adminBtn: 'Admin Panel',
+                badges: { chef: "Chef's Choice", new: 'New', spicy: 'Spicy', vegan: 'Vegan' }
+            },
+            de: {
+                dir: 'ltr',
+                searchPlaceholder: 'Gerichte oder Zutaten suchen...',
+                allCategory: 'Alle',
+                welcomeTag: 'Empfehlung des Küchenchefs',
+                welcomeTitle: 'Eleganz & Frische auf jedem Teller',
+                welcomeSub: 'Tippen Sie auf ein Gericht, um die Zutaten zu sehen und es Ihrer Liste hinzuzufügen.',
+                productsCount: 'Gerichte',
+                emptySearch: 'Keine passenden Gerichte gefunden.',
+                ingredientsLabel: 'Zutaten & Details',
+                prepLabel: 'Zubereitung',
+                calLabel: 'Kalorien',
+                catLabel: 'Kategorie',
+                addToTray: 'Zur Liste hinzufügen',
+                addedToast: 'Zur Tischliste hinzugefügt',
+                trayTitle: 'Ausgewählte Gerichte',
+                traySub: 'Tippen, um es dem Kellner zu zeigen',
+                trayModalDesc: 'Zeigen Sie diesen Bildschirm dem Kellner bei Ihrer Bestellung.',
+                estimatedTotal: 'Geschätzter Betrag',
+                contactHeading: 'Kontakt & Standort',
+                adminBtn: 'Admin-Panel',
+                badges: { chef: 'Chef-Empfehlung', new: 'Neu', spicy: 'Scharf', vegan: 'Vegan' }
+            },
+            ar: {
+                dir: 'rtl',
+                searchPlaceholder: 'ابحث عن الأطباق أو المكونات...',
+                allCategory: 'الكل',
+                welcomeTag: 'اختيارات الشيف الخاصة',
+                welcomeTitle: 'الأناقة والنكهة الطازجة في كل طبق',
+                welcomeSub: 'اضغط على أي طبق لمعرفة المكونات وإضافته إلى قائمة طاولتك.',
+                productsCount: 'أصناف',
+                emptySearch: 'لم يتم العثور على أطباق مطابقة.',
+                ingredientsLabel: 'المكونات والتفاصيل',
+                prepLabel: 'وقت التحضير',
+                calLabel: 'السعرات',
+                catLabel: 'الفئة',
+                addToTray: 'أضف إلى القائمة',
+                addedToast: 'تمت الإضافة إلى قائمة طاولتك',
+                trayTitle: 'الأطباق المختارة',
+                traySub: 'اضغط للعرض على النادل',
+                trayModalDesc: 'اعرض هذه الشاشة للنادل عند تقديم طلبك.',
+                estimatedTotal: 'المجموع التقديري',
+                contactHeading: 'التواصل والموقع',
+                adminBtn: 'لوحة الإدارة',
+                badges: { chef: 'اختيار الشيف', new: 'جديد', spicy: 'حار', vegan: 'نباتي' }
+            }
+        };
+
+        // --- 2. VARSAYILAN VERİLER (DEMO MENU & AYARLAR) ---
+        const DEFAULT_DATA = {
+            password: '1234',
+            settings: {
+                name: 'AURELIA',
+                slogan: 'Modern Anadolu & Dünya Mutfağı',
+                phone: '+90 (555) 123 45 67',
+                instagram: '@aurelia.gastronomy',
+                hours: '09:00 - 00:00',
+                wifi: 'AureliaGuest2026',
+                address: 'Bağdat Caddesi No: 142, Kadıköy / İstanbul',
+                mapUrl: 'https://maps.google.com/?q=Kadikoy+Istanbul',
+                currency: '₺'
+            },
+            categories: [
+                { id: 'cat-starters', tr: 'Başlangıçlar', en: 'Starters', de: 'Vorspeisen', ar: 'المقبلات' },
+                { id: 'cat-mains', tr: 'Ana Yemekler', en: 'Main Courses', de: 'Hauptgerichte', ar: 'الأطباق الرئيسية' },
+                { id: 'cat-desserts', tr: 'Tatlılar', en: 'Desserts', de: 'Desserts', ar: 'الحلويات' },
+                { id: 'cat-drinks', tr: 'İçecekler', en: 'Beverages', de: 'Getränke', ar: 'المشروبات' }
+            ],
+            dishes: [
+                {
+                    id: 'dish-1',
+                    categoryId: 'cat-starters',
+                    price: 260,
+                    badge: 'chef',
+                    prep: '12 dk',
+                    cal: '310 kcal',
+                    image: 'https://images.unsplash.com/photo-1608897013039-887f21d8c804?auto=format&fit=crop&w=800&q=80',
+                    name: { tr: 'Köz Patlıcanlı Burrata', en: 'Smoked Eggplant Burrata', de: 'Burrata auf geräucherter Aubergine', ar: 'بوراتا مع الباذنجان المدخن' },
+                    ingredients: {
+                        tr: 'Taze İtalyan burrata peyniri, isli köz patlıcan püresi, renkli kiraz domatesler, fesleğen yağı, kavrulmuş çam fıstığı ve ekşi mayalı kıtır ekmek.',
+                        en: 'Fresh Italian burrata cheese, smoky roasted eggplant puree, heirloom cherry tomatoes, basil oil, toasted pine nuts, and sourdough crostini.',
+                        de: 'Frischer italienischer Burrata-Käse, rauchiges Auberginenpüree, Kirschtomaten, Basilikumöl, geröstete Pinienkerne und Sauerteigbrot.',
+                        ar: 'جبنة بوراتا إيطالية طازجة، مهروس الباذنجان المدخن، طماطم كرزية، زيت الريحان، صنوبر محمص وخبز العجين المخمر.'
+                    }
+                },
+                {
+                    id: 'dish-2',
+                    categoryId: 'cat-starters',
+                    price: 295,
+                    badge: 'new',
+                    prep: '15 dk',
+                    cal: '380 kcal',
+                    image: 'https://images.unsplash.com/photo-1559737558-2f5a35f4523b?auto=format&fit=crop&w=800&q=80',
+                    name: { tr: 'Trüflü Mantar Arancini', en: 'Truffle Mushroom Arancini', de: 'Trüffel-Pilz-Arancini', ar: 'أرانشيني الفطر والكمأة' },
+                    ingredients: {
+                        tr: 'Siyah trüf mantarı ve porcini mantarı ile pişirilmiş çıtır risotto topları, eritilmiş parmesan dolgusu ve sarımsaklı aioli sos.',
+                        en: 'Crispy risotto balls cooked with black truffle and porcini mushrooms, melted parmesan center, served with roasted garlic aioli.',
+                        de: 'Knusprige Risotto-Bällchen mit schwarzem Trüffel und Steinpilzen, geschmolzenem Parmesan und Knoblauch-Aioli.',
+                        ar: 'كرات الريزوتو المقرمشة المطبوخة مع الكمأة السوداء وفطر البورشيني، محشوة بجبنة البارميزان الذائبة مع صلصة الأيولي.'
+                    }
+                },
+                {
+                    id: 'dish-3',
+                    categoryId: 'cat-mains',
+                    price: 640,
+                    badge: 'chef',
+                    prep: '22 dk',
+                    cal: '620 kcal',
+                    image: 'https://images.unsplash.com/photo-1544025162-d76694265947?auto=format&fit=crop&w=800&q=80',
+                    name: { tr: 'Odun Ateşinde Dana Bonfile', en: 'Wood-Fired Beef Tenderloin', de: 'Rinderfilet vom Holzgrill', ar: 'فيليه لحم البقر على الحطب' },
+                    ingredients: {
+                        tr: '220 gr 28 gün dinlendirilmiş dana bonfile, trüflü bebek patates, ızgara kuşkonmaz, arpacık soğan konfi ve özel demi-glace sos.',
+                        en: '220g 28-day dry-aged beef tenderloin, truffle baby potatoes, grilled asparagus, confit shallots, and rich demi-glace sauce.',
+                        de: '220g 28 Tage gereiftes Rinderfilet, Trüffel-Drillinge, gegrillter Spargel, Schalotten-Confit und Demi-Glace-Sauce.',
+                        ar: '220 جرام من فيليه لحم البقر المعتق، بطاطس صغيرة بالكمأة، هليون مشوي، كراث مطهو ببطء وصلصة ديمي جلاس الغنية.'
+                    }
+                },
+                {
+                    id: 'dish-4',
+                    categoryId: 'cat-mains',
+                    price: 520,
+                    badge: 'spicy',
+                    prep: '18 dk',
+                    cal: '540 kcal',
+                    image: 'https://images.unsplash.com/photo-1467003909585-2f8a72700288?auto=format&fit=crop&w=800&q=80',
+                    name: { tr: 'Narenciye Soslu Izgara Somon', en: 'Citrus Glazed Grilled Salmon', de: 'Gegrillter Lachs mit Zitrusglasur', ar: 'سلمون مشوي بصلصة الحمضيات' },
+                    ingredients: {
+                        tr: 'Norveç somon fileto, siyah kinoa tabulesi, avokado dilimleri, hafif acılı kan portakalı ve zencefil sosu.',
+                        en: 'Norwegian salmon fillet, black quinoa tabbouleh, sliced avocado, mildly spicy blood orange and ginger glaze.',
+                        de: 'Norwegisches Lachsfilet, schwarzer Quinoa-Taboulé, Avocadoscheiben, leicht scharfe Blutorangen-Ingwer-Glasur.',
+                        ar: 'فيليه السلمون النرويجي، تبولة الكينوا السوداء، شرائح الأفوكادو، وصلصة البرتقال الأحمر والزنجبيل الحارة قليلاً.'
+                    }
+                },
+                {
+                    id: 'dish-5',
+                    categoryId: 'cat-desserts',
+                    price: 240,
+                    badge: 'chef',
+                    prep: '10 dk',
+                    cal: '460 kcal',
+                    image: 'https://images.unsplash.com/photo-1551024601-bec78aea704b?auto=format&fit=crop&w=800&q=80',
+                    name: { tr: 'Antep Fıstıklı San Sebastian', en: 'Pistachio San Sebastian', de: 'Pistazien San Sebastian', ar: 'سان سيباستيان بالفستق' },
+                    ingredients: {
+                        tr: 'Akışkan kıvamlı yanık Bask cheesecake, üzerinde sıcak Belçika sütlü çikolatası ve kavrulmuş Boz Antep fıstığı parçaları.',
+                        en: 'Creamy burnt Basque cheesecake topped with warm Belgian milk chocolate ganache and roasted Gaziantep pistachios.',
+                        de: 'Cremiger baskischer Käsekuchen mit warmer belgischer Milchschokolade und gerösteten Pistazien.',
+                        ar: 'تشيز كيك الباسك الكريمي المحروق مغطى بشوكولاتة الحليب البلجيكية الدافئة وقطع الفستق الحلبي المحمص.'
+                    }
+                },
+                {
+                    id: 'dish-6',
+                    categoryId: 'cat-desserts',
+                    price: 215,
+                    badge: 'vegan',
+                    prep: '8 dk',
+                    cal: '340 kcal',
+                    image: 'https://images.unsplash.com/photo-1563805042-7684c019e1cb?auto=format&fit=crop&w=800&q=80',
+                    name: { tr: 'Orman Meyveli Çikolata Mus', en: 'Dark Berry Chocolate Mousse', de: 'Dunkles Beeren-Schokomousse', ar: 'موس الشوكولاتة والتوت البري' },
+                    ingredients: {
+                        tr: '%70 bitter Belçika çikolatası, badem sütü bazlı kadifemsi mus, taze ahududu, böğürtlen ve nane yaprakları.',
+                        en: '70% dark Belgian chocolate, velvety almond-milk mousse, fresh raspberries, blackberries, and mint leaves.',
+                        de: '70% dunkle belgische Schokolade, samtiges Mandelmilch-Mousse, frische Himbeeren, Brombeeren und Minze.',
+                        ar: 'شوكولاتة بلجيكية داكنة 70%، موس حليب اللوز المخملي، توت العليق الطازج، التوت الأسود وأوراق النعناع.'
+                    }
+                },
+                {
+                    id: 'dish-7',
+                    categoryId: 'cat-drinks',
+                    price: 145,
+                    badge: 'new',
+                    prep: '5 dk',
+                    cal: '110 kcal',
+                    image: 'https://images.unsplash.com/photo-1513558161293-cdaf765ed2fd?auto=format&fit=crop&w=800&q=80',
+                    name: { tr: 'Altın Hibiskus & Yuzu', en: 'Golden Hibiscus & Yuzu', de: 'Goldener Hibiskus & Yuzu', ar: 'كركديه ذهبي ويوزو' },
+                    ingredients: {
+                        tr: 'Soğuk demleme hibiskus çayı, Japon yuzu narenciye özü, taze fesleğen, maden suyu ve yenilebilir altın sim.',
+                        en: 'Cold-brewed hibiscus tea, Japanese yuzu citrus extract, fresh basil, sparkling mineral water, and edible gold shimmer.',
+                        de: 'Kalt gebrühter Hibiskustee, japanischer Yuzu-Extrakt, frisches Basilikum, Mineralwasser und essbarer Goldschimmer.',
+                        ar: 'شاي الكركديه المخمر على البارد، مستخلص حمضيات اليوزو الياباني، ريحان طازج، مياه معدنية فوارة ولمسة ذهبية.'
+                    }
+                },
+                {
+                    id: 'dish-8',
+                    categoryId: 'cat-drinks',
+                    price: 130,
+                    badge: '',
+                    prep: '5 dk',
+                    cal: '95 kcal',
+                    image: 'https://images.unsplash.com/photo-1514432324607-a09d9b4aefdd?auto=format&fit=crop&w=800&q=80',
+                    name: { tr: 'İmza Soğuk Demleme Latte', en: 'Signature Cold Brew Latte', de: 'Signature Cold Brew Latte', ar: 'لاتيه كولد برو المميز' },
+                    ingredients: {
+                        tr: '18 saat soğuk demlenmiş Etiyopya çekirdek kahve, kadifemsi süt köpüğü ve ev yapımı vanilya çubuğu şurubu.',
+                        en: '18-hour cold-brewed Ethiopian single-origin coffee, velvety milk foam, and house-made Madagascar vanilla bean syrup.',
+                        de: '18 Stunden kalt gebrühter äthiopischer Kaffee, samtiger Milchschaum und hausgemachter Vanillesirup.',
+                        ar: 'قهوة إثيوبية مخمرة على البارد لمدة 18 ساعة، رغوة حليب مخملية وشراب الفانيليا الطبيعي المصنوع منزلياً.'
+                    }
+                }
+            ]
+        };
+
+        // --- 3. DURUM YÖNETİMİ (STATE & LOCALSTORAGE) ---
+        const STORAGE_KEY = 'aurelia_qr_menu_v1';
+        let appState = loadAppState();
+        let currentLang = 'tr';
+        let selectedCategory = 'all';
+        let activeModalDishId = null;
+        let tableTray = []; // { dishId, qty }
+        let isAdminAuthenticated = false;
+
+        function loadAppState() {
+            try {
+                const saved = localStorage.getItem(STORAGE_KEY);
+                if (saved) {
+                    return JSON.parse(saved);
+                }
+            } catch (e) {
+                console.error('Veri okuma hatası:', e);
+            }
+            return JSON.parse(JSON.stringify(DEFAULT_DATA));
+        }
+
+        function saveAppState() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+            } catch (e) {
+                showToast('Depolama alanı dolu! Lütfen daha küçük boyutlu bir görsel seçin.', 'error');
+            }
+        }
+
+        // --- 4. BAŞLATMA VE URL MASA PARAMETRESİ KONTROLÜ ---
+        window.addEventListener('DOMContentLoaded', () => {
+            // URL'de ?masa=05 varsa otomatik masa rozetini göster
+            const params = new URLSearchParams(window.location.search);
+            const tableParam = params.get('masa') || params.get('table');
+            if (tableParam) {
+                const badge = document.getElementById('table-badge');
+                badge.textContent = tableParam;
+                badge.classList.remove('hidden');
+            }
+
+            applyRestaurantSettingsToUI();
+            setLanguage('tr');
+            lucide.createIcons();
+        });
+
+        // --- 5. BİLDİRİM (TOAST) SİSTEMİ ---
+        function showToast(message, type = 'success') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            const borderClass = type === 'error' ? 'border-rose-500/40 text-rose-200' : 'border-gold-500/40 text-white';
+            const iconName = type === 'error' ? 'alert-circle' : 'check-circle-2';
+            const iconColor = type === 'error' ? 'text-rose-400' : 'text-gold-400';
+
+            toast.className = `pointer-events-auto glass-panel ${borderClass} rounded-2xl px-4 py-3 shadow-2xl flex items-center gap-3 text-xs font-medium animate-modal`;
+            toast.innerHTML = `
+                <i data-lucide="${iconName}" class="w-4 h-4 ${iconColor} shrink-0"></i>
+                <span class="flex-1">${message}</span>
+            `;
+            container.appendChild(toast);
+            lucide.createIcons();
+
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                toast.style.transform = 'translateY(-6px)';
+                toast.style.transition = 'all 0.25s ease';
+                setTimeout(() => toast.remove(), 250);
+            }, 2800);
+        }
+
+        // Görsel yüklenemezse şık yedek desen
+        function handleImageFallback(imgEl) {
+            imgEl.onerror = null;
+            imgEl.src = 'https://placehold.co/600x450/1E1E24/D4AF37?text=AURELIA+Gastronomy';
+        }
+
+        // --- 6. DİL DEĞİŞTİRME VE ÇEVİRİ YARDIMCILARI ---
+        function setLanguage(lang) {
+            currentLang = lang;
+            const t = UI_TRANSLATIONS[lang] || UI_TRANSLATIONS.tr;
+            document.documentElement.dir = t.dir;
+
+            // Dil butonlarını vurgula
+            document.querySelectorAll('.lang-btn').forEach(btn => {
+                if (btn.dataset.lang === lang) {
+                    btn.className = 'lang-btn px-2 py-1 text-xs font-bold rounded-lg bg-gold-500 text-obsidian-950 shadow-sm transition-all';
+                } else {
+                    btn.className = 'lang-btn px-2 py-1 text-xs font-semibold rounded-lg text-zinc-400 hover:text-white transition-all';
+                }
+            });
+
+            // Statik arayüz metinlerini güncelle
+            document.getElementById('menu-search').placeholder = t.searchPlaceholder;
+            document.getElementById('welcome-tag').innerHTML = `<i data-lucide="sparkles" class="w-3.5 h-3.5"></i> ${t.welcomeTag}`;
+            document.getElementById('welcome-title').textContent = t.welcomeTitle;
+            document.getElementById('welcome-subtitle').textContent = t.welcomeSub;
+            document.getElementById('empty-state-text').textContent = t.emptySearch;
+            document.getElementById('modal-ingredients-label').innerHTML = `<i data-lucide="chef-hat" class="w-3.5 h-3.5"></i> ${t.ingredientsLabel}`;
+            document.getElementById('modal-prep-label').textContent = t.prepLabel;
+            document.getElementById('modal-cal-label').textContent = t.calLabel;
+            document.getElementById('modal-cat-label').textContent = t.catLabel;
+            document.getElementById('modal-add-btn-text').textContent = t.addToTray;
+            document.getElementById('tray-bar-title').textContent = t.trayTitle;
+            document.getElementById('tray-bar-sub').textContent = t.traySub;
+            document.getElementById('tray-modal-title').textContent = t.trayTitle;
+            document.getElementById('tray-modal-desc').textContent = t.trayModalDesc;
+            document.getElementById('tray-estimated-label').textContent = t.estimatedTotal;
+            document.getElementById('footer-contact-heading').textContent = t.contactHeading;
+            document.getElementById('footer-admin-btn-text').textContent = t.adminBtn;
+
+            renderCategoryTabs();
+            renderMenuGrid();
+            updateTrayUI();
+            lucide.createIcons();
+        }
+
+        function getLocalizedText(obj) {
+            if (!obj) return '';
+            if (typeof obj === 'string') return obj;
+            return obj[currentLang] || obj['tr'] || obj['en'] || Object.values(obj)[0] || '';
+        }
+
+        // --- 7. RESTORAN BİLGİLERİNİ ARAYÜZE UYGULA ---
+        function applyRestaurantSettingsToUI() {
+            const s = appState.settings;
+            document.getElementById('header-logo-letter').textContent = (s.name || 'A').charAt(0).toUpperCase();
+            document.getElementById('header-restaurant-name').textContent = s.name;
+            document.getElementById('header-restaurant-slogan').textContent = s.slogan;
+            document.getElementById('footer-brand-copy').textContent = s.name;
+            document.getElementById('footer-hours').textContent = s.hours || '09:00 - 00:00';
+
+            // Telefon
+            const cleanPhone = (s.phone || '').replace(/[^+\d]/g, '');
+            document.getElementById('footer-phone-link').href = `tel:${cleanPhone}`;
+            document.getElementById('footer-phone-text').textContent = s.phone;
+
+            // Instagram
+            const igHandle = (s.instagram || '').replace(/^@/, '');
+            document.getElementById('footer-instagram-link').href = `https://instagram.com/${igHandle}`;
+            document.getElementById('footer-instagram-text').textContent = s.instagram.startsWith('@') ? s.instagram : `@${s.instagram}`;
+
+            // Konum / Harita
+            document.getElementById('footer-address-text').textContent = s.address;
+            document.getElementById('footer-map-link').href = s.mapUrl || `https://maps.google.com/?q=${encodeURIComponent(s.address)}`;
+
+            // Wi-Fi
+            document.getElementById('footer-wifi-pass').textContent = s.wifi || '-';
+            
+            // Şifre ipucu
+            document.getElementById('password-hint-display').textContent = appState.password;
+        }
+
+        // --- 8. KATEGORİ SEKMELERİ VE İKİLİ (2 SÜTUNLU) YEMEK GRİDİ ---
+        function renderCategoryTabs() {
+            const container = document.getElementById('category-tabs');
+            const t = UI_TRANSLATIONS[currentLang] || UI_TRANSLATIONS.tr;
+
+            let html = `
+                <button onclick="selectCategory('all')" 
+                    class="px-4 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition-all shrink-0 ${
+                        selectedCategory === 'all' 
+                        ? 'bg-gold-500 text-obsidian-950 shadow-md shadow-gold-500/20' 
+                        : 'bg-obsidian-850 text-zinc-300 hover:text-white border border-white/10'
+                    }">
+                    ${t.allCategory}
+                </button>
+            `;
+
+            appState.categories.forEach(cat => {
+                const isActive = selectedCategory === cat.id;
+                html += `
+                    <button onclick="selectCategory('${cat.id}')" 
+                        class="px-4 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition-all shrink-0 ${
+                            isActive 
+                            ? 'bg-gold-500 text-obsidian-950 shadow-md shadow-gold-500/20' 
+                            : 'bg-obsidian-850 text-zinc-300 hover:text-white border border-white/10'
+                        }">
+                        ${getLocalizedText(cat)}
+                    </button>
+                `;
+            });
+
+            container.innerHTML = html;
+        }
+
+        function selectCategory(catId) {
+            selectedCategory = catId;
+            renderCategoryTabs();
+            renderMenuGrid();
+        }
+
+        function clearSearch() {
+            document.getElementById('menu-search').value = '';
+            renderMenuGrid();
+        }
+
+        function renderMenuGrid() {
+            const grid = document.getElementById('menu-grid');
+            const emptyState = document.getElementById('empty-menu-state');
+            const searchInput = document.getElementById('menu-search');
+            const clearBtn = document.getElementById('clear-search-btn');
+            const query = searchInput.value.trim().toLowerCase();
+            const t = UI_TRANSLATIONS[currentLang] || UI_TRANSLATIONS.tr;
+            const currency = appState.settings.currency || '₺';
+
+            clearBtn.classList.toggle('hidden', query.length === 0);
+
+            // Başlık güncelle
+            if (selectedCategory === 'all') {
+                document.getElementById('current-category-title').textContent = t.allCategory;
+            } else {
+                const catObj = appState.categories.find(c => c.id === selectedCategory);
+                document.getElementById('current-category-title').textContent = catObj ? getLocalizedText(catObj) : t.allCategory;
+            }
+
+            // Filtreleme
+            const filtered = appState.dishes.filter(dish => {
+                const matchesCat = selectedCategory === 'all' || dish.categoryId === selectedCategory;
+                if (!matchesCat) return false;
+                if (!query) return true;
+
+                const nameStr = getLocalizedText(dish.name).toLowerCase();
+                const ingStr = getLocalizedText(dish.ingredients).toLowerCase();
+                const trName = (dish.name.tr || '').toLowerCase();
+                return nameStr.includes(query) || ingStr.includes(query) || trName.includes(query);
+            });
+
+            document.getElementById('dish-count-label').textContent = `${filtered.length} ${t.productsCount}`;
+
+            if (filtered.length === 0) {
+                grid.innerHTML = '';
+                emptyState.classList.remove('hidden');
+                return;
+            }
+
+            emptyState.classList.add('hidden');
+
+            // İKİLİ (2-COLUMN) KART TASARIMI
+            grid.innerHTML = filtered.map(dish => {
+                const name = getLocalizedText(dish.name);
+                const ingredients = getLocalizedText(dish.ingredients);
+                const badgeText = dish.badge && t.badges[dish.badge] ? t.badges[dish.badge] : '';
+
+                let badgeStyle = 'bg-gold-500 text-obsidian-950';
+                if (dish.badge === 'spicy') badgeStyle = 'bg-rose-500 text-white';
+                if (dish.badge === 'vegan') badgeStyle = 'bg-emerald-500 text-obsidian-950';
+                if (dish.badge === 'new') badgeStyle = 'bg-sky-400 text-obsidian-950';
+
+                return `
+                    <article onclick="openDishModal('${dish.id}')" class="dish-card cursor-pointer bg-obsidian-900 border border-white/10 rounded-2xl overflow-hidden flex flex-col justify-between group">
+                        <div>
+                            <!-- Kareye Yakın Zarif Görsel Alanı -->
+                            <div class="relative aspect-[4/3] bg-obsidian-800 overflow-hidden">
+                                <img src="${dish.image}" alt="${name}" loading="lazy" onerror="handleImageFallback(this)"
+                                    class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500">
+                                <div class="absolute inset-0 bg-gradient-to-t from-obsidian-950/80 via-transparent to-transparent"></div>
+                                
+                                ${badgeText ? `
+                                    <span class="absolute top-2 left-2 px-2 py-0.5 rounded-full text-[10px] font-bold tracking-wide shadow-md ${badgeStyle}">
+                                        ${badgeText}
+                                    </span>
+                                ` : ''}
+
+                                <!-- Fiyat Etiketi -->
+                                <div class="absolute bottom-2 right-2 px-2.5 py-1 rounded-xl bg-obsidian-950/90 backdrop-blur-md border border-gold-500/30">
+                                    <span class="font-serif font-bold text-xs sm:text-sm text-gold-400">${dish.price} ${currency}</span>
+                                </div>
+                            </div>
+
+                            <!-- Yemek Adı ve Kısa İçindekiler -->
+                            <div class="p-3">
+                                <h4 class="font-serif font-semibold text-sm sm:text-base text-white line-clamp-1 group-hover:text-gold-400 transition-colors">
+                                    ${name}
+                                </h4>
+                                <p class="text-[11px] sm:text-xs text-zinc-400 line-clamp-2 mt-1 leading-relaxed">
+                                    ${ingredients}
+                                </p>
+                            </div>
+                        </div>
+
+                        <!-- Alt İnce Bilgi Satırı -->
+                        <div class="px-3 pb-3 pt-1 flex items-center justify-between text-[10px] text-zinc-500 border-t border-white/5 mt-1">
+                            <span class="flex items-center gap-1">
+                                <i data-lucide="clock" class="w-3 h-3 text-gold-500/70"></i> ${dish.prep || '15 dk'}
+                            </span>
+                            <span class="text-gold-400/90 font-medium flex items-center gap-0.5">
+                                Detay <i data-lucide="chevron-right" class="w-3 h-3"></i>
+                            </span>
+                        </div>
+                    </article>
+                `;
+            }).join('');
+
+            lucide.createIcons();
+        }
+
+        // --- 9. YEMEK DETAY MODALI & MASA LİSTESİ (TRAY) ---
+        function openDishModal(dishId) {
+            const dish = appState.dishes.find(d => d.id === dishId);
+            if (!dish) return;
+            activeModalDishId = dishId;
+
+            const t = UI_TRANSLATIONS[currentLang] || UI_TRANSLATIONS.tr;
+            const currency = appState.settings.currency || '₺';
+            const catObj = appState.categories.find(c => c.id === dish.categoryId);
+
+            document.getElementById('modal-dish-img').src = dish.image;
+            document.getElementById('modal-dish-name').textContent = getLocalizedText(dish.name);
+            document.getElementById('modal-dish-price').textContent = `${dish.price} ${currency}`;
+            document.getElementById('modal-dish-ingredients').textContent = getLocalizedText(dish.ingredients);
+            document.getElementById('modal-dish-prep').textContent = dish.prep || '15-20 dk';
+            document.getElementById('modal-dish-cal').textContent = dish.cal || '400 kcal';
+            document.getElementById('modal-dish-cat').textContent = catObj ? getLocalizedText(catObj) : '-';
+
+            const badgeContainer = document.getElementById('modal-dish-badges');
+            if (dish.badge && t.badges[dish.badge]) {
+                badgeContainer.innerHTML = `<span class="px-3 py-1 rounded-full text-xs font-bold bg-gold-500 text-obsidian-950 shadow-lg">${t.badges[dish.badge]}</span>`;
+            } else {
+                badgeContainer.innerHTML = '';
+            }
+
+            document.getElementById('dish-detail-modal').classList.remove('hidden');
+            lucide.createIcons();
+        }
+
+        function closeDishModal() {
+            document.getElementById('dish-detail-modal').classList.add('hidden');
+            activeModalDishId = null;
+        }
+
+        function addCurrentModalDishToTray() {
+            if (!activeModalDishId) return;
+            const existing = tableTray.find(item => item.dishId === activeModalDishId);
+            if (existing) {
+                existing.qty += 1;
+            } else {
+                tableTray.push({ dishId: activeModalDishId, qty: 1 });
+            }
+            const t = UI_TRANSLATIONS[currentLang] || UI_TRANSLATIONS.tr;
+            showToast(t.addedToast);
+            updateTrayUI();
+            closeDishModal();
+        }
+
+        function updateTrayUI() {
+            const bar = document.getElementById('tray-floating-bar');
+            const currency = appState.settings.currency || '₺';
+
+            let totalQty = 0;
+            let totalPrice = 0;
+
+            tableTray.forEach(item => {
+                const dish = appState.dishes.find(d => d.id === item.dishId);
+                if (dish) {
+                    totalQty += item.qty;
+                    totalPrice += dish.price * item.qty;
+                }
+            });
+
+            if (totalQty === 0) {
+                bar.classList.add('hidden');
+            } else {
+                bar.classList.remove('hidden');
+                document.getElementById('tray-count-badge').textContent = totalQty;
+                document.getElementById('tray-total-price').textContent = `${totalPrice} ${currency}`;
+            }
+        }
+
+        function openTrayModal() {
+            const list = document.getElementById('tray-items-list');
+            const currency = appState.settings.currency || '₺';
+            let total = 0;
+
+            list.innerHTML = tableTray.map(item => {
+                const dish = appState.dishes.find(d => d.id === item.dishId);
+                if (!dish) return '';
+                const lineTotal = dish.price * item.qty;
+                total += lineTotal;
+
+                return `
+                    <div class="flex items-center justify-between gap-3 bg-obsidian-850 border border-white/10 rounded-2xl p-3">
+                        <div class="min-w-0 flex-1">
+                            <h5 class="font-semibold text-sm text-white truncate">${getLocalizedText(dish.name)}</h5>
+                            <span class="text-xs text-gold-400 font-medium">${lineTotal} ${currency}</span>
+                        </div>
+                        <div class="flex items-center gap-2 bg-obsidian-950 rounded-xl p-1 border border-white/10">
+                            <button onclick="changeTrayQty('${dish.id}', -1)" class="w-7 h-7 rounded-lg bg-obsidian-800 text-white flex items-center justify-center font-bold">-</button>
+                            <span class="text-xs font-bold w-5 text-center">${item.qty}</span>
+                            <button onclick="changeTrayQty('${dish.id}', 1)" class="w-7 h-7 rounded-lg bg-gold-500 text-obsidian-950 flex items-center justify-center font-bold">+</button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            document.getElementById('tray-modal-total').textContent = `${total} ${currency}`;
+            document.getElementById('tray-modal').classList.remove('hidden');
+        }
+
+        function changeTrayQty(dishId, delta) {
+            const idx = tableTray.findIndex(i => i.dishId === dishId);
+            if (idx === -1) return;
+            tableTray[idx].qty += delta;
+            if (tableTray[idx].qty <= 0) {
+                tableTray.splice(idx, 1);
+            }
+            updateTrayUI();
+            if (tableTray.length === 0) {
+                closeTrayModal();
+            } else {
+                openTrayModal();
+            }
+        }
+
+        function clearTray() {
+            tableTray = [];
+            updateTrayUI();
+            closeTrayModal();
+        }
+
+        function closeTrayModal() {
+            document.getElementById('tray-modal').classList.add('hidden');
+        }
+
+        function copyWifiPassword() {
+            const pass = appState.settings.wifi || '';
+            const tempInput = document.createElement('input');
+            tempInput.value = pass;
+            document.body.appendChild(tempInput);
+            tempInput.select();
+            document.execCommand('copy');
+            document.body.removeChild(tempInput);
+            showToast(`Wi-Fi şifresi kopyalandı: ${pass}`);
+        }
+
+        // --- 10. YÖNETİM PANELİ GİRİŞİ & ŞİFRE KONTROLÜ ---
+        function openAdminGate() {
+            if (isAdminAuthenticated) {
+                enterAdminPanel();
+                return;
+            }
+            document.getElementById('admin-password-input').value = '';
+            document.getElementById('password-hint-display').textContent = appState.password;
+            document.getElementById('admin-login-modal').classList.remove('hidden');
+            setTimeout(() => document.getElementById('admin-password-input').focus(), 100);
+        }
+
+        function closeAdminLogin() {
+            document.getElementById('admin-login-modal').classList.add('hidden');
+        }
+
+        function handleAdminLogin(e) {
+            e.preventDefault();
+            const entered = document.getElementById('admin-password-input').value;
+            if (entered === appState.password) {
+                isAdminAuthenticated = true;
+                closeAdminLogin();
+                enterAdminPanel();
+                showToast('Yönetim paneline hoş geldiniz');
+            } else {
+                showToast('Hatalı şifre! Lütfen tekrar deneyin.', 'error');
+            }
+        }
+
+        function enterAdminPanel() {
+            document.getElementById('customer-view').classList.add('hidden');
+            document.getElementById('tray-floating-bar').classList.add('hidden');
+            document.getElementById('admin-view').classList.remove('hidden');
+            switchAdminTab('dishes');
+            lucide.createIcons();
+        }
+
+        function exitAdminPanel() {
+            document.getElementById('admin-view').classList.add('hidden');
+            document.getElementById('customer-view').classList.remove('hidden');
+            applyRestaurantSettingsToUI();
+            renderCategoryTabs();
+            renderMenuGrid();
+            updateTrayUI();
+        }
+
+        function switchAdminTab(tabName) {
+            document.querySelectorAll('.admin-tab-btn').forEach(btn => {
+                if (btn.dataset.adminTab === tabName) {
+                    btn.className = 'admin-tab-btn px-3.5 py-2 rounded-xl text-xs font-bold bg-gold-500 text-obsidian-950 flex items-center gap-1.5 transition-all shrink-0';
+                } else {
+                    btn.className = 'admin-tab-btn px-3.5 py-2 rounded-xl text-xs font-semibold bg-obsidian-850 text-zinc-300 hover:text-white border border-white/10 flex items-center gap-1.5 transition-all shrink-0';
+                }
+            });
+
+            ['dishes', 'categories', 'settings', 'qrcode'].forEach(t => {
+                document.getElementById(`admin-tab-${t}`).classList.toggle('hidden', t !== tabName);
+            });
+
+            if (tabName === 'dishes') renderAdminDishesList();
+            if (tabName === 'categories') renderAdminCategoriesList();
+            if (tabName === 'settings') populateSettingsForm();
+            if (tabName === 'qrcode') generateQRCode();
+            lucide.createIcons();
+        }
+
+        // --- 11. ADMIN: YEMEK EKLEME / DÜZENLEME / SİLME & FOTOĞRAF YÜKLEME ---
+        function renderAdminDishesList() {
+            const container = document.getElementById('admin-dishes-list');
+            const currency = appState.settings.currency || '₺';
+            document.getElementById('admin-dish-total').textContent = appState.dishes.length;
+
+            container.innerHTML = appState.dishes.map(dish => {
+                const catObj = appState.categories.find(c => c.id === dish.categoryId);
+                return `
+                    <div class="bg-obsidian-900 border border-white/10 rounded-2xl p-3 flex items-center gap-3.5">
+                        <img src="${dish.image}" alt="" onerror="handleImageFallback(this)" class="w-16 h-16 rounded-xl object-cover bg-obsidian-800 shrink-0">
+                        <div class="flex-1 min-w-0">
+                            <span class="text-[10px] font-semibold uppercase tracking-wider text-gold-400">${catObj ? catObj.tr : 'Kategori'}</span>
+                            <h4 class="font-semibold text-sm text-white truncate">${dish.name.tr}</h4>
+                            <p class="text-xs text-zinc-400 truncate">${dish.ingredients.tr}</p>
+                            <span class="inline-block mt-1 font-serif font-bold text-sm text-gold-400">${dish.price} ${currency}</span>
+                        </div>
+                        <div class="flex flex-col gap-1.5 shrink-0">
+                            <button onclick="openDishEditorModal('${dish.id}')" title="Düzenle" class="p-2 rounded-xl bg-obsidian-800 hover:bg-gold-500/20 text-zinc-300 hover:text-gold-400 transition-colors">
+                                <i data-lucide="pencil" class="w-4 h-4"></i>
+                            </button>
+                            <button onclick="deleteDish('${dish.id}')" title="Sil" class="p-2 rounded-xl bg-obsidian-800 hover:bg-rose-500/20 text-zinc-300 hover:text-rose-400 transition-colors">
+                                <i data-lucide="trash-2" class="w-4 h-4"></i>
+                            </button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+            lucide.createIcons();
+        }
+
+        function openDishEditorModal(dishId = null) {
+            const modal = document.getElementById('dish-editor-modal');
+            const catSelect = document.getElementById('edit-dish-category');
+            
+            // Kategori seçeneklerini doldur
+            catSelect.innerHTML = appState.categories.map(c => `<option value="${c.id}">${c.tr}</option>`).join('');
+
+            if (dishId) {
+                const dish = appState.dishes.find(d => d.id === dishId);
+                if (!dish) return;
+                document.getElementById('editor-modal-title').textContent = 'Yemeği Düzenle';
+                document.getElementById('edit-dish-id').value = dish.id;
+                document.getElementById('edit-dish-preview').src = dish.image;
+                document.getElementById('edit-dish-img-url').value = dish.image;
+                document.getElementById('edit-dish-name-tr').value = dish.name.tr || '';
+                document.getElementById('edit-dish-name-en').value = dish.name.en || '';
+                document.getElementById('edit-dish-price').value = dish.price;
+                document.getElementById('edit-dish-category').value = dish.categoryId;
+                document.getElementById('edit-dish-desc-tr').value = dish.ingredients.tr || '';
+                document.getElementById('edit-dish-desc-en').value = dish.ingredients.en || '';
+                document.getElementById('edit-dish-prep').value = dish.prep || '15-20 dk';
+                document.getElementById('edit-dish-cal').value = dish.cal || '450 kcal';
+                document.getElementById('edit-dish-badge').value = dish.badge || '';
+            } else {
+                const defaultImg = 'https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&w=800&q=80';
+                document.getElementById('editor-modal-title').textContent = 'Yeni Yemek Ekle';
+                document.getElementById('edit-dish-id').value = '';
+                document.getElementById('edit-dish-preview').src = defaultImg;
+                document.getElementById('edit-dish-img-url').value = defaultImg;
+                document.getElementById('edit-dish-name-tr').value = '';
+                document.getElementById('edit-dish-name-en').value = '';
+                document.getElementById('edit-dish-price').value = '';
+                document.getElementById('edit-dish-desc-tr').value = '';
+                document.getElementById('edit-dish-desc-en').value = '';
+                document.getElementById('edit-dish-prep').value = '15-20 dk';
+                document.getElementById('edit-dish-cal').value = '450 kcal';
+                document.getElementById('edit-dish-badge').value = '';
+            }
+
+            modal.classList.remove('hidden');
+            lucide.createIcons();
+        }
+
+        function closeDishEditorModal() {
+            document.getElementById('dish-editor-modal').classList.add('hidden');
+        }
+
+        // Cihazdan Fotoğraf Yükleme (Canvas ile optimize edilmiş DataURL)
+        function handleFileUpload(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const img = new Image();
+                img.onload = function() {
+                    // LocalStorage dostu olması için görseli 700px genişliğe ölçekle
+                    const canvas = document.createElement('canvas');
+                    const maxW = 700;
+                    const scale = Math.min(1, maxW / img.width);
+                    canvas.width = img.width * scale;
+                    canvas.height = img.height * scale;
+                    const ctx = canvas.getContext('2d');
+                    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+                    const compressedDataUrl = canvas.toDataURL('image/jpeg', 0.82);
+
+                    document.getElementById('edit-dish-preview').src = compressedDataUrl;
+                    document.getElementById('edit-dish-img-url').value = compressedDataUrl;
+                    showToast('Fotoğraf başarıyla yüklendi');
+                };
+                img.src = e.target.result;
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function updatePreviewFromUrl(url) {
+            if (url.trim()) {
+                document.getElementById('edit-dish-preview').src = url.trim();
+            }
+        }
+
+        function handleSaveDish(e) {
+            e.preventDefault();
+            const id = document.getElementById('edit-dish-id').value;
+            const nameTr = document.getElementById('edit-dish-name-tr').value.trim();
+            const nameEn = document.getElementById('edit-dish-name-en').value.trim() || nameTr;
+            const descTr = document.getElementById('edit-dish-desc-tr').value.trim();
+            const descEn = document.getElementById('edit-dish-desc-en').value.trim() || descTr;
+            const price = parseFloat(document.getElementById('edit-dish-price').value) || 0;
+            const categoryId = document.getElementById('edit-dish-category').value;
+            const image = document.getElementById('edit-dish-img-url').value.trim() || 'https://placehold.co/600x450/1E1E24/D4AF37?text=AURELIA';
+            const prep = document.getElementById('edit-dish-prep').value.trim();
+            const cal = document.getElementById('edit-dish-cal').value.trim();
+            const badge = document.getElementById('edit-dish-badge').value;
+
+            const dishPayload = {
+                id: id || 'dish-' + Date.now(),
+                categoryId,
+                price,
+                badge,
+                prep,
+                cal,
+                image,
+                name: { tr: nameTr, en: nameEn, de: nameEn, ar: nameTr },
+                ingredients: { tr: descTr, en: descEn, de: descEn, ar: descTr }
+            };
+
+            if (id) {
+                const idx = appState.dishes.findIndex(d => d.id === id);
+                if (idx !== -1) appState.dishes[idx] = dishPayload;
+                showToast('Yemek başarıyla güncellendi');
+            } else {
+                appState.dishes.unshift(dishPayload);
+                showToast('Yeni yemek menüye eklendi');
+            }
+
+            saveAppState();
+            closeDishEditorModal();
+            renderAdminDishesList();
+        }
+
+        function deleteDish(dishId) {
+            appState.dishes = appState.dishes.filter(d => d.id !== dishId);
+            saveAppState();
+            renderAdminDishesList();
+            showToast('Yemek menüden kaldırıldı');
+        }
+
+        // --- 12. ADMIN: KATEGORİ YÖNETİMİ ---
+        function renderAdminCategoriesList() {
+            const container = document.getElementById('admin-categories-list');
+            container.innerHTML = appState.categories.map(cat => {
+                const count = appState.dishes.filter(d => d.categoryId === cat.id).length;
+                return `
+                    <div class="flex items-center justify-between bg-obsidian-950 border border-white/10 rounded-xl px-4 py-3">
+                        <div>
+                            <span class="text-sm font-semibold text-white">${cat.tr}</span>
+                            <span class="text-xs text-zinc-500 ml-2">(${cat.en}) • ${count} ürün</span>
+                        </div>
+                        <button onclick="deleteCategory('${cat.id}')" class="p-2 rounded-lg text-zinc-400 hover:text-rose-400 hover:bg-rose-500/10 transition-colors">
+                            <i data-lucide="trash-2" class="w-4 h-4"></i>
+                        </button>
+                    </div>
+                `;
+            }).join('');
+            lucide.createIcons();
+        }
+
+        function handleAddCategory(e) {
+            e.preventDefault();
+            const tr = document.getElementById('new-cat-tr').value.trim();
+            const en = document.getElementById('new-cat-en').value.trim();
+            if (!tr) return;
+
+            appState.categories.push({
+                id: 'cat-' + Date.now(),
+                tr,
+                en: en || tr,
+                de: en || tr,
+                ar: tr
+            });
+            saveAppState();
+            document.getElementById('new-cat-tr').value = '';
+            document.getElementById('new-cat-en').value = '';
+            renderAdminCategoriesList();
+            showToast('Yeni kategori eklendi');
+        }
+
+        function deleteCategory(catId) {
+            if (appState.categories.length <= 1) {
+                showToast('En az bir kategori bulunmalıdır', 'error');
+                return;
+            }
+            appState.categories = appState.categories.filter(c => c.id !== catId);
+            saveAppState();
+            renderAdminCategoriesList();
+            showToast('Kategori silindi');
+        }
+
+        // --- 13. ADMIN: İŞLETME AYARLARI & ŞİFRE DEĞİŞTİRME ---
+        function populateSettingsForm() {
+            const s = appState.settings;
+            document.getElementById('set-name').value = s.name || '';
+            document.getElementById('set-slogan').value = s.slogan || '';
+            document.getElementById('set-phone').value = s.phone || '';
+            document.getElementById('set-instagram').value = s.instagram || '';
+            document.getElementById('set-hours').value = s.hours || '';
+            document.getElementById('set-wifi').value = s.wifi || '';
+            document.getElementById('set-address').value = s.address || '';
+            document.getElementById('set-map-url').value = s.mapUrl || '';
+            document.getElementById('set-currency').value = s.currency || '₺';
+        }
+
+        function handleSaveSettings(e) {
+            e.preventDefault();
+            appState.settings = {
+                name: document.getElementById('set-name').value.trim(),
+                slogan: document.getElementById('set-slogan').value.trim(),
+                phone: document.getElementById('set-phone').value.trim(),
+                instagram: document.getElementById('set-instagram').value.trim(),
+                hours: document.getElementById('set-hours').value.trim(),
+                wifi: document.getElementById('set-wifi').value.trim(),
+                address: document.getElementById('set-address').value.trim(),
+                mapUrl: document.getElementById('set-map-url').value.trim(),
+                currency: document.getElementById('set-currency').value
+            };
+            saveAppState();
+            applyRestaurantSettingsToUI();
+            showToast('İşletme, numara ve sosyal medya bilgileri kaydedildi');
+        }
+
+        function handleChangePassword(e) {
+            e.preventDefault();
+            const p1 = document.getElementById('new-admin-pass').value;
+            const p2 = document.getElementById('confirm-admin-pass').value;
+
+            if (p1 !== p2) {
+                showToast('Girilen şifreler birbiriyle eşleşmiyor!', 'error');
+                return;
+            }
+            appState.password = p1;
+            saveAppState();
+            document.getElementById('new-admin-pass').value = '';
+            document.getElementById('confirm-admin-pass').value = '';
+            document.getElementById('password-hint-display').textContent = p1;
+            showToast('Yönetim paneli şifresi başarıyla değiştirildi');
+        }
+
+        function resetToDefaults() {
+            appState = JSON.parse(JSON.stringify(DEFAULT_DATA));
+            saveAppState();
+            populateSettingsForm();
+            applyRestaurantSettingsToUI();
+            showToast('Tüm menü ve ayarlar başlangıç haline sıfırlandı');
+        }
+
+        // --- 14. CANLI QR KOD OLUŞTURUCU ---
+        let qrInstance = null;
+        function generateQRCode() {
+            const container = document.getElementById('qrcode-canvas');
+            const tableVal = document.getElementById('qr-table-input').value.trim() || 'Masa 01';
+            const brandName = appState.settings.name || 'AURELIA';
+            document.getElementById('qr-card-label').textContent = `${brandName} — ${tableVal}`;
+
+            const baseUrl = window.location.href.split('?')[0];
+            const targetUrl = `${baseUrl}?masa=${encodeURIComponent(tableVal)}`;
+
+            container.innerHTML = '';
+            qrInstance = new QRCode(container, {
+                text: targetUrl,
+                width: 190,
+                height: 190,
+                colorDark: '#09090B',
+                colorLight: '#FFFFFF',
+                correctLevel: QRCode.CorrectLevel.H
+            });
+        }
+
+        function downloadQRCode() {
+            const canvas = document.querySelector('#qrcode-canvas canvas');
+            if (!canvas) return;
+            const tableVal = document.getElementById('qr-table-input').value.trim() || 'Masa-01';
+            const link = document.createElement('a');
+            link.download = `QR-Menu-${tableVal.replace(/\s+/g, '-')}.png`;
+            link.href = canvas.toDataURL('image/png');
+            link.click();
+            showToast(`${tableVal} QR kodu indirildi`);
+        }
+    </script>
+</body>
+</html>
+```
